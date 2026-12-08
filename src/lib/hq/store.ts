@@ -10,13 +10,11 @@ import {
 } from './types';
 
 function getSupabaseConfig(): { url: string; key: string } | null {
-  const url = (
+  const rawUrl = (
     process.env.SUPABASE_URL ||
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     ''
-  )
-    .trim()
-    .replace(/\/+$/, '');
+  ).trim();
   const key = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_ANON_KEY ||
@@ -24,7 +22,15 @@ function getSupabaseConfig(): { url: string; key: string } | null {
     ''
   ).trim();
 
-  if (!url || !key) return null;
+  if (!rawUrl || !key) return null;
+
+  let url = rawUrl.replace(/\/+$/, '');
+  try {
+    const parsed = new URL(url);
+    url = parsed.origin;
+  } catch {
+    url = url.replace(/\/rest\/v1.*$/i, '').replace(/\/+$/, '');
+  }
   return { url, key };
 }
 
