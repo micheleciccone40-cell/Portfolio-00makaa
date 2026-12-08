@@ -44,3 +44,6 @@ next-env.d.ts
 /public/music-videos/
 
 video musicali/
+
+# Local HQ dev fallback data
+.hq-local-data.json

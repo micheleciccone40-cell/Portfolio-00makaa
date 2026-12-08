@@ -1,0 +1,54 @@
+/* Scoped styles for /hq — overrides public portfolio cursor:none and paper theme */
+.hq-root {
+  min-height: 100vh;
+  background-color: #09090b;
+  color: #f4f4f5;
+  font-family: var(--font-archivo), system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+
+.hq-root,
+.hq-root * {
+  cursor: auto !important;
+}
+
+.hq-root a,
+.hq-root button,
+.hq-root select,
+.hq-root label[data-clickable='true'],
+.hq-root [role='button'] {
+  cursor: pointer !important;
+}
+
+.hq-root input[type='text'],
+.hq-root input[type='password'],
+.hq-root input[type='number'],
+.hq-root input[type='date'],
+.hq-root input[type='search'],
+.hq-root textarea {
+  cursor: text !important;
+}
+
+.hq-mono {
+  font-family: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbar for dark tables on desktop/iPad */
+.hq-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.hq-scroll::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+.hq-scroll::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 999px;
+}
+
+.hq-scroll::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
