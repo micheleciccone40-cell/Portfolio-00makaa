@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   LogOut,
@@ -26,12 +26,14 @@ import {
   HqDashboardPayload,
   HqEntry,
   HqEntryType,
-  HqMonetizationStatus,
   HqProject,
   HqProofMetrics,
+  HqProofScheduleItem,
+  HqProofVideo,
   PROJECT_META,
 } from '@/lib/hq/types';
 import EntryModal from './EntryModal';
+import ProofTab from './ProofTab';
 
 type TabKey = 'overview' | 'berry' | 'lyto' | 'proof' | 'ledger';
 
@@ -84,6 +86,12 @@ interface HqDashboardProps {
 export default function HqDashboard({ initialData }: HqDashboardProps) {
   const [entries, setEntries] = useState<HqEntry[]>(initialData.entries);
   const [proof, setProof] = useState<HqProofMetrics>(initialData.proof);
+  const [proofVideos, setProofVideos] = useState<HqProofVideo[]>(
+    initialData.proofVideos || []
+  );
+  const [proofSchedule, setProofSchedule] = useState<HqProofScheduleItem[]>(
+    initialData.proofSchedule || []
+  );
   const [storageMode, setStorageMode] = useState<'supabase' | 'local'>(
     initialData.storageMode
   );
@@ -109,11 +117,24 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Proof editable state & simulator
-  const [proofDraft, setProofDraft] = useState<HqProofMetrics>(initialData.proof);
-  const [savingProof, setSavingProof] = useState(false);
-  const [simViews, setSimViews] = useState<number>(80000);
   const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('tab');
+    if (t === 'proof' || t === 'berry' || t === 'lyto' || t === 'ledger') {
+      setTab(t);
+    }
+    const ytOk = params.get('yt');
+    const ytErr = params.get('yt_err');
+    if (ytOk === 'ok') {
+      showToast('YouTube PR00F collegato e sincronizzato!');
+      window.history.replaceState({}, '', '/hq');
+    } else if (ytErr) {
+      showToast(`Errore OAuth YouTube: ${ytErr}`);
+      window.history.replaceState({}, '', '/hq');
+    }
+  }, []);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -134,7 +155,8 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
       const data = (await res.json()) as HqDashboardPayload;
       setEntries(data.entries);
       setProof(data.proof);
-      setProofDraft(data.proof);
+      setProofVideos(data.proofVideos || []);
+      setProofSchedule(data.proofSchedule || []);
       setStorageMode(data.storageMode);
     } catch {
       showToast('Errore nel caricamento dati');
@@ -175,27 +197,6 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
       showToast('Errore durante il caricamento storico');
     } finally {
       setRefreshing(false);
-    }
-  }
-
-  async function handleSaveProof(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingProof(true);
-    try {
-      const res = await fetch('/api/hq/proof', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(proofDraft),
-      });
-      if (!res.ok) throw new Error('Errore');
-      const data = (await res.json()) as { proof: HqProofMetrics };
-      setProof(data.proof);
-      setProofDraft(data.proof);
-      showToast('Metriche PR00F salvate');
-    } catch {
-      showToast('Errore salvataggio PR00F');
-    } finally {
-      setSavingProof(false);
     }
   }
 
@@ -455,14 +456,6 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
   );
 
   const fiscalPct = Math.min(100, (stats.fiscalReportedTotal / PO_LIMIT_INPS) * 100);
-  const subPct = Math.min(
-    100,
-    Math.round((proofDraft.subscribers / Math.max(1, proofDraft.subscribers_goal)) * 100)
-  );
-  const watchPct = Math.min(
-    100,
-    Math.round((proofDraft.watch_hours / Math.max(1, proofDraft.watch_hours_goal)) * 100)
-  );
 
   const sumRows = (list: HqEntry[]) => ({
     qty: list.reduce((s, e) => s + (e.status === 'trial' ? 0 : e.quantity), 0),
@@ -1600,300 +1593,16 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
 
         {/* ==================== PR00F YOUTUBE TAB ==================== */}
         {tab === 'proof' && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-                  PR00F — Canale YouTube True Crime
-                </h2>
-                <p className="text-xs text-zinc-500">
-                  Soglie monetizzazione, simulatore RPM e registro entrate / spese del canale
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => openCreateModal('proof', 'income')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Entrata AdSense / Sponsor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openCreateModal('proof', 'expense')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-                >
-                  <Plus className="h-3.5 w-3.5 text-amber-400" />
-                  Costo Tool / Canale
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {/* Monetization Milestone Editor */}
-              <form
-                onSubmit={handleSaveProof}
-                className="lg:col-span-2 rounded-2xl border border-zinc-800/90 bg-[#111114] p-5 space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-zinc-100">
-                    Stato Monetizzazione YPP
-                  </h3>
-                  <select
-                    value={proofDraft.monetization_status}
-                    onChange={(e) =>
-                      setProofDraft({
-                        ...proofDraft,
-                        monetization_status: e.target.value as HqMonetizationStatus,
-                      })
-                    }
-                    className="rounded-lg border border-blue-500/35 bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-blue-200 outline-none"
-                  >
-                    <option value="not_started" className="bg-zinc-950">
-                      Non avviata
-                    </option>
-                    <option value="in_progress" className="bg-zinc-950">
-                      In corso
-                    </option>
-                    <option value="in_review" className="bg-zinc-950">
-                      Soglie raggiunte · In revisione
-                    </option>
-                    <option value="monetized" className="bg-zinc-950">
-                      Monetizzato ✓
-                    </option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Subscribers */}
-                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3.5">
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span>Iscritti</span>
-                      <span className="hq-mono font-semibold text-blue-300">
-                        {subPct}%
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <input
-                        type="number"
-                        value={proofDraft.subscribers}
-                        onChange={(e) =>
-                          setProofDraft({
-                            ...proofDraft,
-                            subscribers: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="hq-mono w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-sm font-bold text-zinc-100 outline-none focus:border-blue-500"
-                      />
-                      <span className="hq-mono text-xs text-zinc-500 shrink-0">
-                        / {proofDraft.subscribers_goal}
-                      </span>
-                    </div>
-                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-900">
-                      <div
-                        style={{ width: `${subPct}%` }}
-                        className="h-full rounded-full bg-blue-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Watch Hours */}
-                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3.5">
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <span>Ore visualizzazione (12 mesi)</span>
-                      <span className="hq-mono font-semibold text-blue-300">
-                        {watchPct}%
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={proofDraft.watch_hours}
-                        onChange={(e) =>
-                          setProofDraft({
-                            ...proofDraft,
-                            watch_hours: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="hq-mono w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-sm font-bold text-zinc-100 outline-none focus:border-blue-500"
-                      />
-                      <span className="hq-mono text-xs text-zinc-500 shrink-0">
-                        / {proofDraft.watch_hours_goal}h
-                      </span>
-                    </div>
-                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-900">
-                      <div
-                        style={{ width: `${watchPct}%` }}
-                        className="h-full rounded-full bg-emerald-400"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="mb-1 block text-xs text-zinc-400">
-                      RPM stimato (€ / 1k views)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={proofDraft.estimated_rpm}
-                      onChange={(e) =>
-                        setProofDraft({
-                          ...proofDraft,
-                          estimated_rpm: Number(e.target.value) || 0,
-                        })
-                      }
-                      className="hq-mono w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 outline-none focus:border-zinc-500"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs text-zinc-400">
-                      Note stato canale
-                    </label>
-                    <input
-                      type="text"
-                      value={proofDraft.notes}
-                      onChange={(e) =>
-                        setProofDraft({ ...proofDraft, notes: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 outline-none focus:border-zinc-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-zinc-800/80">
-                  <span className="text-[11px] text-zinc-500">
-                    Pronto per futura integrazione automatica con YouTube Analytics API (AutoPost)
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={savingProof}
-                    className="rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white disabled:opacity-50"
-                  >
-                    {savingProof ? 'Salvataggio...' : 'Salva stato PR00F'}
-                  </button>
-                </div>
-              </form>
-
-              {/* RPM Simulator */}
-              <div className="rounded-2xl border border-blue-500/25 bg-[#111114] p-5 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-sm font-semibold text-zinc-100">
-                    Simulatore AdSense
-                  </h3>
-                  <p className="mt-0.5 text-xs text-zinc-500">
-                    Stima basata sul tuo RPM ({proofDraft.estimated_rpm.toFixed(2)} €)
-                  </p>
-
-                  <div className="mt-5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-zinc-400">Views mensili</span>
-                      <span className="hq-mono font-bold text-blue-300">
-                        {simViews.toLocaleString('it-IT')}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={10000}
-                      max={500000}
-                      step={10000}
-                      value={simViews}
-                      onChange={(e) => setSimViews(Number(e.target.value))}
-                      className="mt-2 w-full accent-blue-500"
-                    />
-                  </div>
-
-                  <div className="mt-5 space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-zinc-400">Stima mensile</span>
-                      <span className="hq-mono text-lg font-bold text-blue-300">
-                        {fmtEur((simViews / 1000) * proofDraft.estimated_rpm)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-zinc-800/80 pt-2">
-                      <span className="text-xs text-zinc-400">Proiezione annua</span>
-                      <span className="hq-mono text-sm font-semibold text-zinc-200">
-                        {fmtEur((simViews / 1000) * proofDraft.estimated_rpm * 12)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 hq-mono text-[11px] text-zinc-500">
-                  Bilancio PR00F attuale: {fmtEur(stats.byProject.proof.paid - stats.byProject.proof.costs)}
-                </div>
-              </div>
-            </div>
-
-            {/* PR00F Ledger */}
-            <div className="overflow-x-auto hq-scroll rounded-2xl border border-zinc-800/90 bg-[#111114]">
-              {proofEntries.length === 0 ? (
-                <div className="p-8 text-center">
-                  <p className="text-sm text-zinc-300">
-                    Nessun movimento economico registrato per PR00F
-                  </p>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    Quando parte la monetizzazione (o se vuoi tracciare abbonamenti AI/tool del canale), aggiungili da qui o scrivimelo in chat.
-                  </p>
-                </div>
-              ) : (
-                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-zinc-800 bg-zinc-950/70 text-[11px] uppercase tracking-wider text-zinc-500">
-                      <th className="px-4 py-3">Data</th>
-                      <th className="px-4 py-3">Descrizione</th>
-                      <th className="px-3 py-3">Canale</th>
-                      <th className="px-3 py-3 text-right">Importo</th>
-                      <th className="px-4 py-3 text-right">Azioni</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/60">
-                    {proofEntries
-                      .slice()
-                      .reverse()
-                      .map((e) => (
-                        <tr key={e.id} className="hover:bg-zinc-900/50">
-                          <td className="hq-mono px-4 py-2.5 text-zinc-400">
-                            {e.entry_date}
-                          </td>
-                          <td className="px-4 py-2.5 font-medium text-zinc-100">
-                            {e.title}
-                          </td>
-                          <td className="px-3 py-2.5 text-zinc-400">
-                            {getChannelLabel(e.channel)}
-                          </td>
-                          <td
-                            className={`hq-mono px-3 py-2.5 text-right font-bold ${
-                              e.entry_type === 'expense'
-                                ? 'text-amber-300'
-                                : 'text-emerald-400'
-                            }`}
-                          >
-                            {e.entry_type === 'expense'
-                              ? `-${fmtEur(e.amount_due)}`
-                              : `+${fmtEur(e.amount_paid)}`}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(e)}
-                              className="rounded-md border border-zinc-800 p-1 text-zinc-400 hover:text-zinc-100"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
+          <ProofTab
+            proof={proof}
+            videos={proofVideos}
+            schedule={proofSchedule}
+            entries={proofEntries}
+            onRefresh={refreshData}
+            onToast={showToast}
+            onOpenCreateEntry={(type) => openCreateModal('proof', type)}
+            onOpenEditEntry={openEditModal}
+          />
         )}
 
         {/* ==================== FULL LEDGER TAB ==================== */}

@@ -7,6 +7,25 @@ export type HqMonetizationStatus =
   | 'in_review'
   | 'monetized';
 
+export type HqProofStage =
+  | 'idea'
+  | 'script'
+  | 'voce'
+  | 'editing'
+  | 'copertina'
+  | 'programmato'
+  | 'pubblicato';
+
+export const PROOF_STAGES: { key: HqProofStage; label: string; color: string }[] = [
+  { key: 'idea', label: 'Idea', color: '#71717a' },
+  { key: 'script', label: 'Script', color: '#a1a1aa' },
+  { key: 'voce', label: 'Voce', color: '#38bdf8' },
+  { key: 'editing', label: 'Editing', color: '#a855f7' },
+  { key: 'copertina', label: 'Copertina', color: '#f59e0b' },
+  { key: 'programmato', label: 'Programmato', color: '#3b82f6' },
+  { key: 'pubblicato', label: 'Pubblicato', color: '#10b981' },
+];
+
 export interface HqEntry {
   id: string;
   project: HqProject;
@@ -39,13 +58,48 @@ export interface HqProofMetrics {
   shorts_views: number;
   monetization_status: HqMonetizationStatus;
   estimated_rpm: number;
+  rpm_low: number;
+  rpm_mid: number;
+  rpm_high: number;
+  yt_connected?: boolean;
+  yt_oauth_configured?: boolean;
+  yt_channel_id?: string;
+  yt_last_sync?: string | null;
+  yt_total_views?: number;
+  yt_watch_hours_365?: number;
   notes: string;
+  updated_at?: string;
+}
+
+export interface HqProofVideo {
+  video_id: string;
+  title: string;
+  published_at: string;
+  duration_seconds: number;
+  thumbnail_url: string;
+  views: number;
+  engaged_views: number;
+  watch_minutes: number;
+  updated_at?: string;
+}
+
+export interface HqProofScheduleItem {
+  id: string;
+  episode_number: number;
+  title: string;
+  target_date: string; // YYYY-MM-DD
+  stage: HqProofStage;
+  notes: string;
+  sort_order: number;
+  created_at?: string;
   updated_at?: string;
 }
 
 export interface HqDashboardPayload {
   entries: HqEntry[];
   proof: HqProofMetrics;
+  proofVideos: HqProofVideo[];
+  proofSchedule: HqProofScheduleItem[];
   storageMode: 'supabase' | 'local';
 }
 
@@ -112,9 +166,33 @@ export const DEFAULT_PROOF_METRICS: HqProofMetrics = {
   watch_hours_goal: 4000,
   shorts_views: 0,
   monetization_status: 'in_review',
-  estimated_rpm: 3.5,
+  estimated_rpm: 4.0,
+  rpm_low: 2.5,
+  rpm_mid: 4.0,
+  rpm_high: 6.0,
+  yt_connected: false,
+  yt_oauth_configured: false,
+  yt_last_sync: null,
+  yt_total_views: 0,
+  yt_watch_hours_365: 0,
   notes: 'Soglie raggiunte — in attesa di attivazione monetizzazione AdSense.',
 };
+
+export const SEED_PROOF_SCHEDULE: Omit<
+  HqProofScheduleItem,
+  'id' | 'created_at' | 'updated_at'
+>[] = [
+  { episode_number: 1, title: 'Chiquita', target_date: '2026-12-12', stage: 'editing', notes: 'Audio voce pronto · 6 asset in cartella', sort_order: 10 },
+  { episode_number: 2, title: 'Bardellino', target_date: '2026-12-19', stage: 'script', notes: '6 asset stock pronti', sort_order: 20 },
+  { episode_number: 3, title: 'Calvi', target_date: '2026-12-26', stage: 'script', notes: '6 asset stock pronti', sort_order: 30 },
+  { episode_number: 4, title: 'Assisi', target_date: '2027-01-02', stage: 'idea', notes: '6 asset stock pronti', sort_order: 40 },
+  { episode_number: 5, title: 'HSBC', target_date: '2027-01-09', stage: 'idea', notes: '6 asset stock pronti', sort_order: 50 },
+  { episode_number: 6, title: 'Zagaria', target_date: '2027-01-16', stage: 'idea', notes: '6 asset stock pronti', sort_order: 60 },
+  { episode_number: 7, title: 'Sindona', target_date: '2027-01-23', stage: 'idea', notes: '6 asset stock pronti', sort_order: 70 },
+  { episode_number: 8, title: 'Maniero', target_date: '2027-01-30', stage: 'idea', notes: '6 asset stock pronti', sort_order: 80 },
+  { episode_number: 9, title: 'Wirecard', target_date: '2027-02-06', stage: 'idea', notes: '6 asset stock pronti', sort_order: 90 },
+  { episode_number: 10, title: 'Di Lauro', target_date: '2027-02-13', stage: 'idea', notes: '6 asset stock pronti', sort_order: 100 },
+];
 
 export const SEED_ENTRIES_2026: Omit<HqEntry, 'id' | 'created_at' | 'updated_at'>[] = [
   {
