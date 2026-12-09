@@ -6,14 +6,19 @@
 
 -- 1. Estendi hq_proof_metrics con i 3 RPM editabili e stato sync YouTube
 alter table public.hq_proof_metrics
-  add column if not exists rpm_low numeric(6, 2) not null default 2.50,
-  add column if not exists rpm_mid numeric(6, 2) not null default 4.00,
-  add column if not exists rpm_high numeric(6, 2) not null default 6.00,
+  add column if not exists rpm_low numeric(6, 2) not null default 2.00,
+  add column if not exists rpm_mid numeric(6, 2) not null default 2.75,
+  add column if not exists rpm_high numeric(6, 2) not null default 3.50,
   add column if not exists yt_refresh_token text,
   add column if not exists yt_channel_id text,
   add column if not exists yt_last_sync timestamptz,
   add column if not exists yt_total_views bigint not null default 0,
   add column if not exists yt_watch_hours_365 numeric(10, 1) not null default 0;
+
+-- Aggiorna i 3 scenari RPM realistici (True Crime ITA: 2,00€ / 2,75€ / 3,50€)
+update public.hq_proof_metrics
+set rpm_low = 2.00, rpm_mid = 2.75, rpm_high = 3.50, estimated_rpm = 2.75
+where id = 1;
 
 -- 2. Tabella video Long-Form PR00F sincronizzati da YouTube API (cache)
 create table if not exists public.hq_proof_videos (

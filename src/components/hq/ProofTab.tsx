@@ -35,6 +35,10 @@ function fmtEur(value: number): string {
   );
 }
 
+function fmtRpm(value: number): string {
+  return value.toFixed(2).replace('.', ',') + '€';
+}
+
 function fmtInt(value: number): string {
   return new Intl.NumberFormat('it-IT').format(Math.round(value));
 }
@@ -83,9 +87,9 @@ export default function ProofTab({
 
   // Editable 3 RPMs
   const [editingRpm, setEditingRpm] = useState(false);
-  const [rpmLow, setRpmLow] = useState(String(proof.rpm_low ?? 2.5));
-  const [rpmMid, setRpmMid] = useState(String(proof.rpm_mid ?? 4.0));
-  const [rpmHigh, setRpmHigh] = useState(String(proof.rpm_high ?? 6.0));
+  const [rpmLow, setRpmLow] = useState(String(proof.rpm_low ?? 2.0));
+  const [rpmMid, setRpmMid] = useState(String(proof.rpm_mid ?? 2.75));
+  const [rpmHigh, setRpmHigh] = useState(String(proof.rpm_high ?? 3.5));
   const [savingRpm, setSavingRpm] = useState(false);
 
   // Schedule inline add/edit
@@ -97,9 +101,9 @@ export default function ProofTab({
   const [savingEp, setSavingEp] = useState(false);
   const [busyEpId, setBusyEpId] = useState<string | null>(null);
 
-  const activeLow = parseFloat(rpmLow) || proof.rpm_low || 2.5;
-  const activeMid = parseFloat(rpmMid) || proof.rpm_mid || 4.0;
-  const activeHigh = parseFloat(rpmHigh) || proof.rpm_high || 6.0;
+  const activeLow = parseFloat(rpmLow) || proof.rpm_low || 2.0;
+  const activeMid = parseFloat(rpmMid) || proof.rpm_mid || 2.75;
+  const activeHigh = parseFloat(rpmHigh) || proof.rpm_high || 3.5;
 
   async function handleSyncYouTube() {
     setSyncing(true);
@@ -130,10 +134,10 @@ export default function ProofTab({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          rpm_low: parseFloat(rpmLow) || 2.5,
-          rpm_mid: parseFloat(rpmMid) || 4.0,
-          rpm_high: parseFloat(rpmHigh) || 6.0,
-          estimated_rpm: parseFloat(rpmMid) || 4.0,
+          rpm_low: parseFloat(rpmLow) || 2.0,
+          rpm_mid: parseFloat(rpmMid) || 2.75,
+          rpm_high: parseFloat(rpmHigh) || 3.5,
+          estimated_rpm: parseFloat(rpmMid) || 2.75,
         }),
       });
       if (!res.ok) throw new Error('Errore');
@@ -432,7 +436,7 @@ export default function ProofTab({
           <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/70 py-1.5 px-1">
               <div className="hq-mono text-[10px] text-zinc-500">
-                {activeLow.toFixed(1)}€
+                {fmtRpm(activeLow)}
               </div>
               <div className="hq-mono text-xs font-bold text-zinc-200 mt-0.5">
                 {fmtEur(videoTotals.revLow)}
@@ -440,7 +444,7 @@ export default function ProofTab({
             </div>
             <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 py-1.5 px-1">
               <div className="hq-mono text-[10px] text-blue-300">
-                {activeMid.toFixed(1)}€
+                {fmtRpm(activeMid)}
               </div>
               <div className="hq-mono text-xs font-bold text-blue-200 mt-0.5">
                 {fmtEur(videoTotals.revMid)}
@@ -448,7 +452,7 @@ export default function ProofTab({
             </div>
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 py-1.5 px-1">
               <div className="hq-mono text-[10px] text-emerald-300">
-                {activeHigh.toFixed(1)}€
+                {fmtRpm(activeHigh)}
               </div>
               <div className="hq-mono text-xs font-bold text-emerald-200 mt-0.5">
                 {fmtEur(videoTotals.revHigh)}
@@ -497,7 +501,7 @@ export default function ProofTab({
             </label>
             <input
               type="number"
-              step="0.1"
+              step="0.05"
               value={rpmLow}
               onChange={(e) => setRpmLow(e.target.value)}
               className="hq-mono w-28 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-blue-500"
@@ -509,7 +513,7 @@ export default function ProofTab({
             </label>
             <input
               type="number"
-              step="0.1"
+              step="0.05"
               value={rpmMid}
               onChange={(e) => setRpmMid(e.target.value)}
               className="hq-mono w-28 rounded-lg border border-blue-500/40 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-blue-400"
@@ -521,7 +525,7 @@ export default function ProofTab({
             </label>
             <input
               type="number"
-              step="0.1"
+              step="0.05"
               value={rpmHigh}
               onChange={(e) => setRpmHigh(e.target.value)}
               className="hq-mono w-28 rounded-lg border border-emerald-500/40 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-emerald-400"
@@ -609,9 +613,9 @@ export default function ProofTab({
                   <th className="px-4 py-2.5">Video Long-Form</th>
                   <th className="px-3 py-2.5 text-right">Views</th>
                   <th className="px-3 py-2.5 text-right text-blue-300">Engaged Views</th>
-                  <th className="px-3 py-2.5 text-right">RPM {activeLow.toFixed(1)}€</th>
-                  <th className="px-3 py-2.5 text-right text-blue-300">RPM {activeMid.toFixed(1)}€</th>
-                  <th className="px-4 py-2.5 text-right text-emerald-300">RPM {activeHigh.toFixed(1)}€</th>
+                  <th className="px-3 py-2.5 text-right">RPM {fmtRpm(activeLow)}</th>
+                  <th className="px-3 py-2.5 text-right text-blue-300">RPM {fmtRpm(activeMid)}</th>
+                  <th className="px-4 py-2.5 text-right text-emerald-300">RPM {fmtRpm(activeHigh)}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
