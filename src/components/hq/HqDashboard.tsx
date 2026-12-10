@@ -20,6 +20,8 @@ import {
   RefreshCw,
   ArrowUpRight,
   ArrowDownRight,
+  Minus,
+  ChevronRight,
 } from 'lucide-react';
 import {
   CHANNELS,
@@ -34,6 +36,7 @@ import {
 } from '@/lib/hq/types';
 import EntryModal from './EntryModal';
 import ProofTab from './ProofTab';
+import QuickBot from './QuickBot';
 
 type TabKey = 'overview' | 'berry' | 'lyto' | 'proof' | 'ledger';
 
@@ -118,6 +121,7 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
   const [toast, setToast] = useState<string | null>(null);
 
   const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
+  const [extraCardView, setExtraCardView] = useState<'extra' | 'expenses'>('extra');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -308,6 +312,8 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
       totalDue,
       totalPaid,
       totalRemaining,
+      totalExpenses,
+      totalMaterialCost,
       totalCosts,
       netProfitCash,
       netProfitProjected,
@@ -316,6 +322,37 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
       monthly,
     };
   }, [yearEntries]);
+
+  const extraEntries = useMemo(
+    () =>
+      yearEntries
+        .filter((e) => e.project === 'other')
+        .slice()
+        .sort((a, b) => (b.entry_date || '').localeCompare(a.entry_date || '')),
+    [yearEntries]
+  );
+
+  const allExpenses = useMemo(
+    () =>
+      yearEntries
+        .filter((e) => e.entry_type === 'expense')
+        .slice()
+        .sort((a, b) => (b.entry_date || '').localeCompare(a.entry_date || '')),
+    [yearEntries]
+  );
+
+  const recentEntries = useMemo(
+    () =>
+      yearEntries
+        .slice()
+        .sort((a, b) => {
+          const d = (b.entry_date || '').localeCompare(a.entry_date || '');
+          if (d !== 0) return d;
+          return (b.created_at || '').localeCompare(a.created_at || '');
+        })
+        .slice(0, 7),
+    [yearEntries]
+  );
 
   const unpaidItems = useMemo(
     () =>
@@ -636,15 +673,23 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
 
         {/* ==================== OVERVIEW TAB ==================== */}
         {tab === 'overview' && (
-          <div className="space-y-6">
-            {/* 4 KPI Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-5">
+            {/* 1. Smart Local QuickBot (0 AI APIs) */}
+            <QuickBot
+              entries={entries}
+              yearFilter={yearFilter}
+              onChanged={refreshData}
+              onToast={showToast}
+            />
+
+            {/* 2. 4 Clean KPI Cards */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-4">
                 <div className="flex items-center justify-between text-xs text-zinc-400">
                   <span>Incassato reale</span>
                   <Wallet className="h-4 w-4 text-emerald-400" />
                 </div>
-                <div className="hq-mono mt-2 text-2xl font-bold text-zinc-100">
+                <div className="hq-mono mt-2 text-xl sm:text-2xl font-bold text-zinc-100">
                   {fmtEur(stats.totalPaid)}
                 </div>
                 <div className="hq-mono mt-1 text-[11px] text-zinc-500">
@@ -652,179 +697,437 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-red-500/35 bg-red-500/[0.06] p-4">
-                <div className="flex items-center justify-between text-xs text-red-300">
-                  <span>Da incassare</span>
-                  <AlertCircle className="h-4 w-4 text-red-400" />
-                </div>
-                <div className="hq-mono mt-2 text-2xl font-bold text-red-400">
-                  +{fmtEur(stats.totalRemaining)}
-                </div>
-                <div className="hq-mono mt-1 text-[11px] text-red-300/70">
-                  {unpaidItems.length} voci aperte da saldare
-                </div>
-              </div>
-
               <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-4">
                 <div className="flex items-center justify-between text-xs text-zinc-400">
-                  <span>Costi &amp; Materiali</span>
+                  <span>Spese &amp; Costi</span>
                   <ArrowDownRight className="h-4 w-4 text-amber-400" />
                 </div>
-                <div className="hq-mono mt-2 text-2xl font-bold text-zinc-100">
+                <div className="hq-mono mt-2 text-xl sm:text-2xl font-bold text-zinc-100">
                   {fmtEur(stats.totalCosts)}
                 </div>
                 <div className="hq-mono mt-1 text-[11px] text-zinc-500">
-                  LYTO materiali + abbonamenti/spese
+                  {fmtShortEur(stats.totalExpenses)} dirette · {fmtShortEur(stats.totalMaterialCost)} mat.
                 </div>
               </div>
 
               <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-4">
                 <div className="flex items-center justify-between text-xs text-zinc-400">
-                  <span>Utile netto reale</span>
-                  <ArrowUpRight className="h-4 w-4 text-zinc-300" />
+                  <span>Utile netto cassa</span>
+                  <ArrowUpRight className="h-4 w-4 text-emerald-400" />
                 </div>
-                <div className="hq-mono mt-2 text-2xl font-bold text-emerald-400">
+                <div
+                  className={`hq-mono mt-2 text-xl sm:text-2xl font-bold ${
+                    stats.netProfitCash >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  }`}
+                >
                   {fmtEur(stats.netProfitCash)}
                 </div>
                 <div className="hq-mono mt-1 text-[11px] text-zinc-500">
-                  Proiezione a saldo: {fmtEur(stats.netProfitProjected)}
+                  A saldo: {fmtEur(stats.netProfitProjected)}
+                </div>
+              </div>
+
+              <div
+                className={`rounded-2xl border p-4 ${
+                  stats.totalRemaining > 0
+                    ? 'border-red-500/35 bg-red-500/[0.06]'
+                    : 'border-zinc-800/80 bg-[#111114]'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between text-xs ${
+                    stats.totalRemaining > 0 ? 'text-red-300' : 'text-zinc-400'
+                  }`}
+                >
+                  <span>Da incassare</span>
+                  <AlertCircle
+                    className={`h-4 w-4 ${
+                      stats.totalRemaining > 0 ? 'text-red-400' : 'text-zinc-500'
+                    }`}
+                  />
+                </div>
+                <div
+                  className={`hq-mono mt-2 text-xl sm:text-2xl font-bold ${
+                    stats.totalRemaining > 0 ? 'text-red-400' : 'text-zinc-300'
+                  }`}
+                >
+                  {stats.totalRemaining > 0 ? `+${fmtEur(stats.totalRemaining)}` : '0,00 €'}
+                </div>
+                <div
+                  className={`hq-mono mt-1 text-[11px] ${
+                    stats.totalRemaining > 0 ? 'text-red-300/70' : 'text-zinc-500'
+                  }`}
+                >
+                  {unpaidItems.length} voci aperte
                 </div>
               </div>
             </div>
 
-            {/* Chart + Fiscal Monitor */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {/* Monthly Bar Chart */}
-              <div className="lg:col-span-2 rounded-2xl border border-zinc-800/80 bg-[#111114] p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                  <div>
-                    <h2 className="text-sm font-semibold text-zinc-100">
-                      Andamento mensile ({yearFilter === 'all' ? 'Tutti gli anni' : yearFilter})
-                    </h2>
-                    <p className="text-xs text-zinc-500">
-                      Tocca o passa su un mese per i dettagli esatti
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-sm bg-emerald-400" />
-                      Incassato
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-sm bg-red-500" />
-                      Da incassare
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-sm bg-amber-400/80" />
-                      Costi
-                    </span>
-                  </div>
-                </div>
-
-                {/* Tooltip Banner */}
-                <div className="mb-3 h-7 flex items-center justify-between rounded-lg border border-zinc-800/70 bg-zinc-950/70 px-3 text-xs">
-                  {hoveredMonth !== null ? (
-                    <>
-                      <span className="font-semibold text-zinc-200">
-                        {stats.monthly[hoveredMonth].label} {yearFilter === 'all' ? '' : yearFilter}
+            {/* 3. Main Structured Grid: Left (Chart + Projects Table) | Right (Extra Income/Expenses + Fiscal Bar) */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              {/* LEFT 8 COLS */}
+              <div className="space-y-4 lg:col-span-8">
+                {/* Monthly Bar Chart */}
+                <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-zinc-100">
+                        Andamento mensile ({yearFilter === 'all' ? 'Tutti gli anni' : yearFilter})
+                      </h2>
+                      <p className="text-[11px] text-zinc-500">
+                        Passa su un mese per i dettagli esatti
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-zinc-400">
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-sm bg-emerald-400" />
+                        Incassato
                       </span>
-                      <div className="hq-mono flex items-center gap-4 text-[11px]">
-                        <span className="text-emerald-400">
-                          Incassato: {fmtEur(stats.monthly[hoveredMonth].paid)}
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-sm bg-red-500" />
+                        Aperto
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-sm bg-amber-400/80" />
+                        Spese
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Tooltip strip */}
+                  <div className="mb-3 flex h-7 items-center justify-between rounded-lg border border-zinc-800/70 bg-zinc-950/70 px-3 text-xs">
+                    {hoveredMonth !== null ? (
+                      <>
+                        <span className="font-semibold text-zinc-200">
+                          {stats.monthly[hoveredMonth].label}{' '}
+                          {yearFilter === 'all' ? '' : yearFilter}
                         </span>
-                        <span className="text-red-400">
-                          Da saldare: {fmtEur(stats.monthly[hoveredMonth].remaining)}
-                        </span>
-                        {stats.monthly[hoveredMonth].costs > 0 && (
-                          <span className="text-amber-300">
-                            Costi: {fmtEur(stats.monthly[hoveredMonth].costs)}
+                        <div className="hq-mono flex items-center gap-3 sm:gap-4 text-[11px]">
+                          <span className="text-emerald-400">
+                            +{fmtEur(stats.monthly[hoveredMonth].paid)}
                           </span>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <span className="text-zinc-500 text-[11px]">
-                      Picco mensile: {fmtEur(maxMonthlyVal)}
-                    </span>
-                  )}
-                </div>
+                          {stats.monthly[hoveredMonth].remaining > 0 && (
+                            <span className="text-red-400">
+                              Aperto: {fmtEur(stats.monthly[hoveredMonth].remaining)}
+                            </span>
+                          )}
+                          {stats.monthly[hoveredMonth].costs > 0 && (
+                            <span className="text-amber-300">
+                              −{fmtEur(stats.monthly[hoveredMonth].costs)}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-zinc-500">
+                        Picco mensile: {fmtEur(maxMonthlyVal)}
+                      </span>
+                    )}
+                  </div>
 
-                <div className="grid grid-cols-12 items-end gap-1.5 sm:gap-2.5 h-44 pt-2">
-                  {stats.monthly.map((m) => {
-                    const paidH = Math.round((m.paid / maxMonthlyVal) * 100);
-                    const remH = Math.round((m.remaining / maxMonthlyVal) * 100);
-                    const costH = Math.round((m.costs / maxMonthlyVal) * 100);
-                    const isHover = hoveredMonth === m.month;
+                  <div className="grid grid-cols-12 items-end gap-1.5 sm:gap-2 h-36 pt-1">
+                    {stats.monthly.map((m) => {
+                      const paidH = Math.round((m.paid / maxMonthlyVal) * 100);
+                      const remH = Math.round((m.remaining / maxMonthlyVal) * 100);
+                      const costH = Math.round((m.costs / maxMonthlyVal) * 100);
+                      const isHover = hoveredMonth === m.month;
 
-                    return (
-                      <button
-                        key={m.month}
-                        type="button"
-                        onMouseEnter={() => setHoveredMonth(m.month)}
-                        onMouseLeave={() => setHoveredMonth(null)}
-                        onClick={() =>
-                          setHoveredMonth((prev) => (prev === m.month ? null : m.month))
-                        }
-                        className={`group flex h-full flex-col items-center justify-end gap-1.5 rounded-lg py-1 transition ${
-                          isHover ? 'bg-zinc-800/40' : ''
-                        }`}
-                      >
-                        <div className="flex w-full flex-1 items-end justify-center gap-0.5 px-1">
-                          <div className="flex h-full w-3.5 sm:w-4 flex-col justify-end overflow-hidden rounded-t bg-zinc-900/80">
-                            {remH > 0 && (
+                      return (
+                        <button
+                          key={m.month}
+                          type="button"
+                          onMouseEnter={() => setHoveredMonth(m.month)}
+                          onMouseLeave={() => setHoveredMonth(null)}
+                          onClick={() =>
+                            setHoveredMonth((prev) => (prev === m.month ? null : m.month))
+                          }
+                          className={`group flex h-full flex-col items-center justify-end gap-1 rounded-lg py-1 transition ${
+                            isHover ? 'bg-zinc-800/40' : ''
+                          }`}
+                        >
+                          <div className="flex w-full flex-1 items-end justify-center gap-0.5 px-1">
+                            <div className="flex h-full w-3.5 sm:w-4 flex-col justify-end overflow-hidden rounded-t bg-zinc-900/80">
+                              {remH > 0 && (
+                                <div
+                                  style={{ height: `${Math.max(4, remH)}%` }}
+                                  className="w-full bg-red-500 transition-all"
+                                />
+                              )}
+                              {paidH > 0 && (
+                                <div
+                                  style={{ height: `${Math.max(4, paidH)}%` }}
+                                  className="w-full bg-emerald-400 transition-all"
+                                />
+                              )}
+                            </div>
+                            {costH > 0 && (
                               <div
-                                style={{ height: `${Math.max(4, remH)}%` }}
-                                className="w-full bg-red-500 transition-all"
-                              />
-                            )}
-                            {paidH > 0 && (
-                              <div
-                                style={{ height: `${Math.max(4, paidH)}%` }}
-                                className="w-full bg-emerald-400 transition-all"
+                                style={{ height: `${Math.max(5, costH)}%` }}
+                                className="w-1.5 rounded-t bg-amber-400/80"
                               />
                             )}
                           </div>
-                          {costH > 0 && (
-                            <div
-                              style={{ height: `${Math.max(5, costH)}%` }}
-                              className="w-1.5 rounded-t bg-amber-400/80"
-                            />
-                          )}
-                        </div>
-                        <span className="hq-mono text-[10px] text-zinc-500 group-hover:text-zinc-200">
-                          {m.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span className="hq-mono text-[10px] text-zinc-500 group-hover:text-zinc-200">
+                            {m.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Clean 5-Project Breakdown Table (includes Extra!) */}
+                <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3 sm:px-5">
+                    <h2 className="text-sm font-semibold text-zinc-100">
+                      Riepilogo per progetto
+                    </h2>
+                    <span className="text-[11px] text-zinc-500">
+                      Clicca una riga per aprire la sezione
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto hq-scroll">
+                    <table className="w-full min-w-[540px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-800/60 bg-zinc-950/60 text-[10px] uppercase tracking-wider text-zinc-500">
+                          <th className="px-4 py-2.5 sm:px-5">Progetto</th>
+                          <th className="px-3 py-2.5 text-right">Incassato</th>
+                          <th className="px-3 py-2.5 text-right">Da incassare</th>
+                          <th className="px-3 py-2.5 text-right">Spese / Costi</th>
+                          <th className="px-4 py-2.5 text-right sm:px-5">Netto cassa</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800/50">
+                        {(
+                          [
+                            { key: 'berry', targetTab: 'berry' as TabKey },
+                            { key: 'esse', targetTab: 'berry' as TabKey },
+                            { key: 'lyto', targetTab: 'lyto' as TabKey },
+                            { key: 'proof', targetTab: 'proof' as TabKey },
+                            { key: 'other', targetTab: 'ledger' as TabKey },
+                          ] as { key: HqProject; targetTab: TabKey }[]
+                        ).map(({ key, targetTab }) => {
+                          const meta = PROJECT_META[key];
+                          const p = stats.byProject[key];
+                          const net = p.paid - p.costs;
+                          return (
+                            <tr
+                              key={key}
+                              onClick={() => {
+                                if (key === 'other') {
+                                  setLedgerProject('other');
+                                  setTab('ledger');
+                                } else {
+                                  setTab(targetTab);
+                                }
+                              }}
+                              role="button"
+                              className="group transition hover:bg-zinc-900/60"
+                            >
+                              <td className="px-4 py-2.5 sm:px-5">
+                                <div className="flex items-center gap-2.5">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: meta.color }}
+                                  />
+                                  <span className="font-medium text-zinc-100 group-hover:text-white">
+                                    {meta.label}
+                                  </span>
+                                  <ChevronRight className="h-3 w-3 text-zinc-600 opacity-0 transition group-hover:opacity-100" />
+                                </div>
+                              </td>
+                              <td className="hq-mono px-3 py-2.5 text-right text-zinc-200">
+                                {fmtEur(p.paid)}
+                              </td>
+                              <td
+                                className={`hq-mono px-3 py-2.5 text-right font-semibold ${
+                                  p.remaining > 0 ? 'text-red-400' : 'text-zinc-600'
+                                }`}
+                              >
+                                {p.remaining > 0 ? `+${fmtEur(p.remaining)}` : '—'}
+                              </td>
+                              <td
+                                className={`hq-mono px-3 py-2.5 text-right ${
+                                  p.costs > 0 ? 'text-amber-300' : 'text-zinc-600'
+                                }`}
+                              >
+                                {p.costs > 0 ? `−${fmtEur(p.costs)}` : '—'}
+                              </td>
+                              <td
+                                className={`hq-mono px-4 py-2.5 text-right font-semibold sm:px-5 ${
+                                  net > 0
+                                    ? 'text-emerald-400'
+                                    : net < 0
+                                    ? 'text-amber-400'
+                                    : 'text-zinc-500'
+                                }`}
+                              >
+                                {fmtEur(net)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
 
-              {/* Monitoraggio Fiscale 5.000€ */}
-              <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-5 flex flex-col justify-between">
-                <div>
+              {/* RIGHT 4 COLS */}
+              <div className="space-y-4 lg:col-span-4">
+                {/* Entrate & Spese Extra Panel */}
+                <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-4 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-semibold text-zinc-100">
+                          Entrate &amp; Spese Extra
+                        </h2>
+                        <p className="text-[11px] text-zinc-500">
+                          Gestione rapida movimenti extra e uscite
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Direct Quick Action Buttons */}
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openCreateModal('other', 'income')}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Entrata Extra
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openCreateModal('other', 'expense')}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                        Spesa Extra
+                      </button>
+                    </div>
+
+                    {/* Extra mini totals */}
+                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-zinc-800/70 bg-zinc-950/70 p-2.5">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider text-zinc-500">
+                          Extra incassate
+                        </div>
+                        <div className="hq-mono mt-0.5 text-sm font-bold text-emerald-400">
+                          +{fmtEur(stats.byProject.other.paid)}
+                        </div>
+                      </div>
+                      <div className="border-l border-zinc-800/80 pl-2.5">
+                        <div className="text-[10px] uppercase tracking-wider text-zinc-500">
+                          Spese Extra
+                        </div>
+                        <div className="hq-mono mt-0.5 text-sm font-bold text-amber-300">
+                          −{fmtEur(stats.byProject.other.costs)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Toggle Extra vs All Expenses */}
+                    <div className="mt-3 flex items-center justify-between">
+                      <div className="flex gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setExtraCardView('extra')}
+                          className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                            extraCardView === 'extra'
+                              ? 'bg-zinc-800 text-zinc-100'
+                              : 'text-zinc-500 hover:text-zinc-300'
+                          }`}
+                        >
+                          Solo Extra ({extraEntries.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExtraCardView('expenses')}
+                          className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                            extraCardView === 'expenses'
+                              ? 'bg-zinc-800 text-zinc-100'
+                              : 'text-zinc-500 hover:text-zinc-300'
+                          }`}
+                        >
+                          Tutte le spese ({allExpenses.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Compact List */}
+                    <div className="mt-2.5 divide-y divide-zinc-800/60 max-h-48 overflow-y-auto hq-scroll">
+                      {(extraCardView === 'extra' ? extraEntries : allExpenses)
+                        .slice(0, 6)
+                        .map((item) => {
+                          const isExp = item.entry_type === 'expense';
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={() => openEditModal(item)}
+                              role="button"
+                              className="flex items-center justify-between gap-2 py-2 text-xs hover:bg-zinc-900/50 rounded-md px-1 transition"
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-medium text-zinc-200">
+                                  {item.title}
+                                </div>
+                                <div className="hq-mono text-[10px] text-zinc-500">
+                                  {item.entry_date} · {PROJECT_META[item.project].short}
+                                </div>
+                              </div>
+                              <span
+                                className={`hq-mono shrink-0 font-semibold ${
+                                  isExp ? 'text-amber-300' : 'text-emerald-400'
+                                }`}
+                              >
+                                {isExp ? '−' : '+'}
+                                {fmtEur(item.amount_due)}
+                              </span>
+                            </div>
+                          );
+                        })}
+
+                      {(extraCardView === 'extra' ? extraEntries : allExpenses).length ===
+                        0 && (
+                        <div className="py-6 text-center text-[11px] text-zinc-500">
+                          {extraCardView === 'extra'
+                            ? 'Nessuna entrata o spesa extra registrata.'
+                            : 'Nessuna spesa registrata nel periodo.'}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact Monitoraggio Fiscale 5.000€ */}
+                <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] p-4">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-zinc-100">
-                      Soglia Fiscale P.O.
-                    </h2>
-                    <span className="hq-mono text-[11px] rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-zinc-300">
+                    <div>
+                      <h2 className="text-sm font-semibold text-zinc-100">
+                        Soglia Fiscale P.O.
+                      </h2>
+                      <p className="text-[11px] text-zinc-500">
+                        Franchigia INPS (5.000 €) · No-tax {fmtShortEur(NO_TAX_AREA)}
+                      </p>
+                    </div>
+                    <span className="hq-mono rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-300">
                       {fiscalPct.toFixed(1)}%
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    Franchigia prestazione occasionale (INPS Gestione Separata)
-                  </p>
 
-                  <div className="mt-5">
-                    <div className="flex items-baseline justify-between">
-                      <span className="hq-mono text-xl font-bold text-zinc-100">
+                  <div className="mt-3">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="hq-mono text-base font-bold text-zinc-100">
                         {fmtEur(stats.fiscalReportedTotal)}
                       </span>
-                      <span className="hq-mono text-xs text-zinc-500">
-                        / {fmtEur(PO_LIMIT_INPS)}
+                      <span className="hq-mono text-[11px] text-emerald-400">
+                        Restano {fmtEur(Math.max(0, PO_LIMIT_INPS - stats.fiscalReportedTotal))}
                       </span>
                     </div>
-                    <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-zinc-900 border border-zinc-800">
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full border border-zinc-800 bg-zinc-900">
                       <div
                         style={{ width: `${fiscalPct}%` }}
                         className={`h-full rounded-full transition-all ${
@@ -837,110 +1140,140 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
                       />
                     </div>
                   </div>
-
-                  <div className="mt-4 space-y-2 rounded-xl border border-zinc-800/70 bg-zinc-950/70 p-3 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-zinc-400">Margine residuo (5.000€)</span>
-                      <span className="hq-mono font-semibold text-emerald-400">
-                        {fmtEur(Math.max(0, PO_LIMIT_INPS - stats.fiscalReportedTotal))}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-zinc-400">No-tax area IRPEF</span>
-                      <span className="hq-mono text-zinc-300">
-                        {fmtEur(NO_TAX_AREA)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-zinc-400">Extra / non in ricevuta</span>
-                      <span className="hq-mono text-zinc-400">
-                        {fmtEur(Math.max(0, stats.totalDue - stats.fiscalReportedTotal))}
-                      </span>
-                    </div>
-                  </div>
                 </div>
-
-                <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
-                  Conteggia le voci marcate come <strong className="text-zinc-300">“In ricevuta P.O.”</strong>. Oltre 5.000€ scatta l’iscrizione alla Gestione Separata INPS.
-                </p>
               </div>
             </div>
 
-            {/* Project Breakdown Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {(
-                [
-                  { key: 'berry', targetTab: 'berry' as TabKey },
-                  { key: 'esse', targetTab: 'berry' as TabKey },
-                  { key: 'lyto', targetTab: 'lyto' as TabKey },
-                  { key: 'proof', targetTab: 'proof' as TabKey },
-                ] as { key: HqProject; targetTab: TabKey }[]
-              ).map(({ key, targetTab }) => {
-                const meta = PROJECT_META[key];
-                const p = stats.byProject[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setTab(targetTab)}
-                    className="group rounded-2xl border border-zinc-800/80 bg-[#111114] p-4 text-left transition hover:border-zinc-700 hover:bg-[#141418]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: meta.color }}
-                        />
-                        <span className="text-xs font-semibold text-zinc-200">
-                          {meta.label}
-                        </span>
-                      </div>
-                      <span className="hq-mono text-[10px] text-zinc-500">
-                        {p.count} {key === 'lyto' ? 'pz' : 'voci'}
-                      </span>
-                    </div>
-                    <div className="hq-mono mt-3 text-lg font-bold text-zinc-100">
-                      {fmtEur(p.paid)}
-                    </div>
-                    <div className="mt-1 flex items-center justify-between text-[11px]">
-                      <span className="text-zinc-500">
-                        Dovuto: <span className="hq-mono text-zinc-300">{fmtEur(p.due)}</span>
-                      </span>
-                      {p.remaining > 0 ? (
-                        <span className="hq-mono font-semibold text-red-400">
-                          +{fmtEur(p.remaining)}
-                        </span>
-                      ) : (
-                        <span className="text-zinc-600">0 € aperti</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Action List: Da Saldare Ora */}
-            {unpaidItems.length > 0 && (
-              <div className="rounded-2xl border border-red-500/25 bg-[#111114] overflow-hidden">
-                <div className="flex items-center justify-between border-b border-red-500/20 bg-red-500/[0.06] px-5 py-3.5">
+            {/* 4. Bottom Action & Recent Activity Grid */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {/* Da Saldare Ora */}
+              <div
+                className={`rounded-2xl border bg-[#111114] overflow-hidden ${
+                  unpaidItems.length > 0 ? 'border-red-500/25' : 'border-zinc-800/80'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between border-b px-4 py-3 sm:px-5 ${
+                    unpaidItems.length > 0
+                      ? 'border-red-500/20 bg-red-500/[0.06]'
+                      : 'border-zinc-800/80'
+                  }`}
+                >
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-                    <h2 className="text-sm font-semibold text-red-200">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        unpaidItems.length > 0
+                          ? 'bg-red-500 animate-pulse'
+                          : 'bg-emerald-500'
+                      }`}
+                    />
+                    <h2
+                      className={`text-sm font-semibold ${
+                        unpaidItems.length > 0 ? 'text-red-200' : 'text-zinc-200'
+                      }`}
+                    >
                       Da saldare ora ({unpaidItems.length})
                     </h2>
                   </div>
-                  <span className="hq-mono text-sm font-bold text-red-400">
-                    +{fmtEur(stats.totalRemaining)}
+                  <span
+                    className={`hq-mono text-sm font-bold ${
+                      unpaidItems.length > 0 ? 'text-red-400' : 'text-emerald-400'
+                    }`}
+                  >
+                    {unpaidItems.length > 0 ? `+${fmtEur(stats.totalRemaining)}` : 'Tutto saldato'}
                   </span>
                 </div>
-                <div className="divide-y divide-zinc-800/70">
-                  {unpaidItems.map((item) => {
-                    const rem = getRemaining(item);
+
+                {unpaidItems.length > 0 ? (
+                  <div className="divide-y divide-zinc-800/60 max-h-80 overflow-y-auto hq-scroll">
+                    {unpaidItems.map((item) => {
+                      const rem = getRemaining(item);
+                      const meta = PROJECT_META[item.project];
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2.5 px-4 py-2.5 hover:bg-zinc-900/50 sm:px-5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: meta.color }}
+                              />
+                              <span className="truncate text-xs font-medium text-zinc-100">
+                                {item.title}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                              {meta.short} · {item.period_label || item.entry_date}
+                              {item.status === 'partial'
+                                ? ` · Pagati ${fmtShortEur(item.amount_paid)}`
+                                : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="hq-mono text-xs font-bold text-red-400">
+                              +{fmtEur(rem)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleQuickMarkPaid(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-40"
+                            >
+                              <Check className="h-3 w-3" />
+                              Salda
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="rounded-lg border border-zinc-800 p-1 text-zinc-400 hover:text-zinc-100"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="px-5 py-8 text-center text-xs text-zinc-500">
+                    Nessun credito aperto in sospeso.
+                  </div>
+                )}
+              </div>
+
+              {/* Ultimi Movimenti (All Projects + Extra) */}
+              <div className="rounded-2xl border border-zinc-800/80 bg-[#111114] overflow-hidden">
+                <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3 sm:px-5">
+                  <h2 className="text-sm font-semibold text-zinc-100">
+                    Ultimi movimenti
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLedgerProject('all');
+                      setTab('ledger');
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-100"
+                  >
+                    Vedi tutti
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                </div>
+
+                <div className="divide-y divide-zinc-800/60 max-h-80 overflow-y-auto hq-scroll">
+                  {recentEntries.map((item) => {
                     const meta = PROJECT_META[item.project];
+                    const isExp = item.entry_type === 'expense';
+                    const rem = getRemaining(item);
                     return (
                       <div
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-zinc-900/50"
+                        onClick={() => openEditModal(item)}
+                        role="button"
+                        className="flex items-center justify-between gap-2.5 px-4 py-2.5 hover:bg-zinc-900/50 transition sm:px-5"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -948,49 +1281,49 @@ export default function HqDashboard({ initialData }: HqDashboardProps) {
                               className="h-2 w-2 shrink-0 rounded-full"
                               style={{ backgroundColor: meta.color }}
                             />
-                            <span className="truncate text-sm font-medium text-zinc-100">
+                            <span className="truncate text-xs font-medium text-zinc-100">
                               {item.title}
                             </span>
-                            <span className="hidden sm:inline text-xs text-zinc-500">
-                              · {meta.short}
-                            </span>
                           </div>
-                          <p className="mt-0.5 truncate text-xs text-zinc-500">
-                            {item.period_label || item.entry_date}
-                            {item.receipt_ref ? ` · ${item.receipt_ref}` : ''}
-                            {item.status === 'partial'
-                              ? ` · Già pagati ${fmtEur(item.amount_paid)} su ${fmtEur(item.amount_due)}`
-                              : ''}
+                          <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                            <span className="hq-mono">{item.entry_date}</span> · {meta.short} ·{' '}
+                            {getChannelLabel(item.channel)}
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2.5">
-                          <span className="hq-mono text-sm font-bold text-red-400">
-                            +{fmtEur(rem)}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={busyId === item.id}
-                            onClick={() => handleQuickMarkPaid(item)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-40"
+                        <div className="shrink-0 text-right">
+                          <div
+                            className={`hq-mono text-xs font-semibold ${
+                              isExp
+                                ? 'text-amber-300'
+                                : rem > 0
+                                ? 'text-red-400'
+                                : 'text-emerald-400'
+                            }`}
                           >
-                            <Check className="h-3.5 w-3.5" />
-                            Salda
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 hover:text-zinc-100"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                            {isExp ? '−' : '+'}
+                            {fmtEur(item.amount_due)}
+                          </div>
+                          <div className="text-[10px] text-zinc-500">
+                            {isExp
+                              ? 'Spesa'
+                              : rem > 0
+                              ? `Aperto ${fmtShortEur(rem)}`
+                              : 'Incassato'}
+                          </div>
                         </div>
                       </div>
                     );
                   })}
+
+                  {recentEntries.length === 0 && (
+                    <div className="px-5 py-8 text-center text-xs text-zinc-500">
+                      Nessun movimento registrato. Usa l’Assistente Rapido sopra per iniziare.
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
+            </div>
           </div>
         )}
 

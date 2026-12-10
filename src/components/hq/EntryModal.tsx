@@ -85,18 +85,18 @@ export default function EntryModal({
           : defaultProject === 'esse'
           ? '200'
           : defaultProject === 'lyto'
-          ? '45'
+          ? '30'
           : '';
       setUnitPrice(suggestedUnit);
       setAmountDue(suggestedUnit);
       setAmountPaid(
-        defaultType === 'expense' || defaultProject === 'lyto'
+        defaultType === 'expense' || defaultProject === 'lyto' || defaultProject === 'other'
           ? suggestedUnit
           : '0'
       );
-      setMaterialCost(defaultProject === 'lyto' && defaultType === 'income' ? '8' : '0');
+      setMaterialCost(defaultProject === 'lyto' && defaultType === 'income' ? '6' : '0');
       setStatus(
-        defaultType === 'expense' || defaultProject === 'lyto'
+        defaultType === 'expense' || defaultProject === 'lyto' || defaultProject === 'other'
           ? 'paid'
           : 'unpaid'
       );
@@ -104,7 +104,7 @@ export default function EntryModal({
         defaultType === 'expense'
           ? 'carta'
           : defaultProject === 'lyto'
-          ? 'vinted'
+          ? 'privato'
           : defaultProject === 'proof'
           ? 'adsense'
           : 'bonifico'
@@ -328,9 +328,13 @@ export default function EntryModal({
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={
                   project === 'lyto'
-                    ? 'es. Lampada One Piece (Vinted)'
+                    ? 'es. Lampada LYTOLAMP (Vinted / Privato)'
                     : project === 'proof'
                     ? 'es. Abbonamento ElevenLabs / AdSense Dic.'
+                    : project === 'other'
+                    ? entryType === 'expense'
+                      ? 'es. Abbonamento Adobe, scatole, attrezzatura...'
+                      : 'es. Lavoretto freelance, rimborso, vendita extra...'
                     : 'es. Nome video o consegna'
                 }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 outline-none focus:border-zinc-500"
